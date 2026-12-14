@@ -57,7 +57,7 @@ it('RO-187 context.unrouteAll removes all handlers', async ({ page, context, ser
   await page.goto(server.EMPTY_PAGE);
 });
 
-it('RO-188 context.unrouteAll should wait for pending handlers to complete', async ({ page, context, server }) => {
+it('RO-188 context.unrouteAll should wait for pending handlers to complete', { annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/44723' } }, async ({ page, context, server }) => {
   it.info().annotations.push({ type: 'issue', description: 'https://github.com/microsoft/playwright/issues/23781' });
   let secondHandlerCalled = false;
   await context.route(/.*/, async route => {
@@ -85,6 +85,19 @@ it('RO-188 context.unrouteAll should wait for pending handlers to complete', asy
   expect(didUnroute).toBe(true);
   await navigationPromise;
   expect(secondHandlerCalled).toBe(false);
+
+  const routeStarted = new ManualPromise();
+  const failRoute = new ManualPromise();
+  await context.route('**/*', async route => {
+    routeStarted.resolve();
+    await failRoute;
+    await expect(route.continue({ url: 'file:///unroute-test' })).rejects.toThrow('New URL must have same protocol');
+  });
+  page.goto(server.EMPTY_PAGE).catch(() => {});
+  await routeStarted;
+  const unrouteAfterFailure = context.unrouteAll({ behavior: 'wait' });
+  failRoute.resolve();
+  await unrouteAfterFailure;
 });
 
 it('RO-189 context.unrouteAll should not wait for pending handlers to complete if behavior is ignoreErrors', async ({ page, context, server }) => {
